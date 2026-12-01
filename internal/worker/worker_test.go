@@ -118,6 +118,98 @@ func TestCollectQueryLogStatsReplacesStaleSeriesForEachServer(t *testing.T) {
 	assert.Equal(t, expected, collectMetricSeriesByServer(t, metrics.ProcessingTimeBucket))
 }
 
+func TestCollectStatsRemovesStaleTopSeriesForEachServer(t *testing.T) {
+	collectors := map[string]interface {
+		prometheus.Collector
+		Reset()
+	}{
+		"clients":                 metrics.TopClients,
+		"queried domains":         metrics.TopQueriedDomains,
+		"blocked domains":         metrics.TopBlockedDomains,
+		"upstreams":               metrics.TopUpstreams,
+		"upstream response times": metrics.TopUpstreamsAvgTimes,
+	}
+	for _, collector := range collectors {
+		collector.Reset()
+		t.Cleanup(collector.Reset)
+	}
+
+	firstStats := topStats("old", 10)
+	secondStats := topStats("other", 20)
+	firstClient := newStatsClient(t, &firstStats)
+	secondClient := newStatsClient(t, &secondStats)
+	collectStats(context.Background(), firstClient)
+	collectStats(context.Background(), secondClient)
+
+	firstStats = topStats("current", 30)
+	collectStats(context.Background(), firstClient)
+	for name, collector := range collectors {
+		t.Run(name, func(t *testing.T) {
+			assert.Equal(t, map[string]float64{
+				firstClient.Url() + "/current": 30,
+				secondClient.Url() + "/other":  20,
+			}, collectTopSeries(t, collector))
+		})
+	}
+
+	firstStats = adguard.Stats{}
+	collectStats(context.Background(), firstClient)
+	for name, collector := range collectors {
+		t.Run(name+" empty", func(t *testing.T) {
+			assert.Equal(t, map[string]float64{secondClient.Url() + "/other": 20}, collectTopSeries(t, collector))
+		})
+	}
+}
+
+func topStats(key string, value int) adguard.Stats {
+	return adguard.Stats{
+		TopClients:            []map[string]int{{key: value}},
+		TopQueriedDomains:     []map[string]int{{key: value}},
+		TopBlockedDomains:     []map[string]int{{key: value}},
+		TopUpstreamsResponses: []map[string]int{{key: value}},
+		TopUpstreamsAvgTimes:  []map[string]float32{{key: float32(value)}},
+	}
+}
+
+func newStatsClient(t *testing.T, stats *adguard.Stats) *adguard.Client {
+	t.Helper()
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/control/stats":
+			assert.NoError(t, json.NewEncoder(w).Encode(stats))
+		case "/control/clients/search":
+			assert.NoError(t, json.NewEncoder(w).Encode([]any{}))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(server.Close)
+	return adguard.NewClient(config.Config{Url: server.URL})
+}
+
+func collectTopSeries(t *testing.T, collector prometheus.Collector) map[string]float64 {
+	t.Helper()
+
+	registry := prometheus.NewRegistry()
+	require.NoError(t, registry.Register(collector))
+	families, err := registry.Gather()
+	require.NoError(t, err)
+	series := map[string]float64{}
+	for _, family := range families {
+		for _, metric := range family.Metric {
+			labels := map[string]string{}
+			for _, label := range metric.Label {
+				labels[label.GetName()] = label.GetValue()
+			}
+			key := labels["client"] + labels["domain"] + labels["upstream"]
+			series[labels["server"]+"/"+key] = metric.GetGauge().GetValue()
+		}
+	}
+	return series
+}
+
 type statusResponse struct {
 	Version           string `json:"version"`
 	Running           bool   `json:"running"`

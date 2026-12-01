@@ -84,31 +84,6 @@ var (
 		NativeHistogramMaxBucketNumber: 256,
 		NativeHistogramBucketFactor:    1.1,
 	}, []string{"server", "client", "upstream"})
-	TopQueriedDomains = prometheus.NewGaugeVec(prometheus.GaugeOpts{
-		Name:      "top_queried_domains",
-		Namespace: "adguard",
-		Help:      "The number of queries for the top domains",
-	}, []string{"server", "domain"})
-	TopBlockedDomains = prometheus.NewGaugeVec(prometheus.GaugeOpts{
-		Name:      "top_blocked_domains",
-		Namespace: "adguard",
-		Help:      "The number of blocked queries for the top domains",
-	}, []string{"server", "domain"})
-	TopClients = prometheus.NewGaugeVec(prometheus.GaugeOpts{
-		Name:      "top_clients",
-		Namespace: "adguard",
-		Help:      "The number of queries for the top clients",
-	}, []string{"server", "client", "name"})
-	TopUpstreams = prometheus.NewGaugeVec(prometheus.GaugeOpts{
-		Name:      "top_upstreams",
-		Namespace: "adguard",
-		Help:      "The number of repsonses for the top upstream servers",
-	}, []string{"server", "upstream"})
-	TopUpstreamsAvgTimes = prometheus.NewGaugeVec(prometheus.GaugeOpts{
-		Name:      "top_upstreams_avg_response_time_seconds",
-		Namespace: "adguard",
-		Help:      "The average response time for each of the top upstream servers",
-	}, []string{"server", "upstream"})
 	QueryTypes = prometheus.NewGaugeVec(prometheus.GaugeOpts{
 		Name:      "query_types",
 		Namespace: "adguard",
@@ -224,11 +199,7 @@ func Init() {
 	prometheus.MustRegister(ReplacedSafebrowsing)
 	prometheus.MustRegister(ReplacedParental)
 	prometheus.MustRegister(AvgProcessingTime)
-	prometheus.MustRegister(TopBlockedDomains)
-	prometheus.MustRegister(TopClients)
-	prometheus.MustRegister(TopQueriedDomains)
-	prometheus.MustRegister(TopUpstreams)
-	prometheus.MustRegister(TopUpstreamsAvgTimes)
+	prometheus.MustRegister(topStats)
 	prometheus.MustRegister(QueryTypes)
 	prometheus.MustRegister(ProcessingTimeBucket)
 	prometheus.MustRegister(ProcessingTimeBucketMilli)

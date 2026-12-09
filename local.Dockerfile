@@ -2,7 +2,7 @@ FROM alpine:3.25.0 AS certs
 
 RUN apk add ca-certificates
 
-FROM golang:1.27.4 AS builder
+FROM golang:1.27.5 AS builder
 
 WORKDIR /build
 

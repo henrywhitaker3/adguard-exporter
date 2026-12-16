@@ -1,4 +1,4 @@
-FROM alpine:3.25.0 AS certs
+FROM alpine:3.25.1 AS certs
 
 RUN apk add ca-certificates
 
